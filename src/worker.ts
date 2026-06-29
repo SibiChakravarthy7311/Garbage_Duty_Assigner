@@ -579,6 +579,28 @@ async function handleRequest(request: Request, env: WorkerEnv): Promise<Response
       }
     }
 
+    if (request.method === "POST" && pathname === "/api/admin/reset-cycle") {
+      const unauthorized = await requireAdmin(request, config);
+      if (unauthorized) {
+        return unauthorized;
+      }
+
+      const input = await readJson<{ startHousemateId?: string }>(request);
+      if (!input.startHousemateId) {
+        return json({ error: "startHousemateId is required." }, { status: 400 });
+      }
+
+      try {
+        const state = await store.load();
+        const today = getZonedDateTimeParts(config.appTimezone).date;
+        const result = assignmentService.resetCycle(state, input.startHousemateId, today);
+        await store.save(result.state);
+        return json({ ok: true, assignment: result.assignment ?? null });
+      } catch (error) {
+        return json({ error: (error as Error).message }, { status: 400 });
+      }
+    }
+
     if (request.method === "POST" && pathname === "/api/jobs/sync-schedule") {
       try {
         const events = await scheduleProvider.sync();

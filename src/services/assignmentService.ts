@@ -203,6 +203,60 @@ export class AssignmentService {
     };
   }
 
+  resetCycle(state: AppState, startHousemateId: string, today = todayIsoDate()): { state: AppState; assignment?: Assignment } {
+    const startHousemate = state.housemates.find((housemate) => housemate.id === startHousemateId);
+    if (!startHousemate) {
+      throw new Error(`Housemate ${startHousemateId} not found.`);
+    }
+
+    const eligibleHousemates = state.housemates.filter((housemate) => this.isHousemateEligible(housemate, state.rooms));
+    const startIndex = eligibleHousemates.findIndex((housemate) => housemate.id === startHousemateId);
+    if (startIndex === -1) {
+      throw new Error("The selected housemate must be active to start a new cycle.");
+    }
+
+    // Point the rotation at the housemate just before the chosen one so the
+    // next natural assignment lands on the person the admin picked.
+    const predecessor = eligibleHousemates[(startIndex - 1 + eligibleHousemates.length) % eligibleHousemates.length];
+
+    const resetState: AppState = {
+      ...state,
+      assignments: [],
+      rotation: {
+        ...state.rotation,
+        lastAssignedHousemateId: predecessor.id
+      }
+    };
+
+    // If a collection week is already in progress, start the fresh cycle right
+    // away by assigning the current week to the chosen housemate.
+    const currentEvent = state.collectionEvents.find(
+      (event) => event.status !== "cancelled" && event.weekStart <= today && event.weekEnd >= today
+    );
+
+    if (!currentEvent) {
+      return { state: resetState };
+    }
+
+    const assignment: Assignment = {
+      id: createId("assignment"),
+      collectionEventId: currentEvent.id,
+      assigneeId: startHousemateId,
+      weekStart: currentEvent.weekStart,
+      weekEnd: currentEvent.weekEnd,
+      status: "assigned",
+      createdAt: nowIso()
+    };
+
+    return {
+      assignment,
+      state: {
+        ...resetState,
+        assignments: [assignment]
+      }
+    };
+  }
+
   getAssignmentContext(state: AppState, assignment: Assignment): { assignee: Housemate; collectionEvent: CollectionEvent } {
     const assignee = state.housemates.find((housemate) => housemate.id === assignment.assigneeId);
     if (!assignee) {

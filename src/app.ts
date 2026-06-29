@@ -288,6 +288,27 @@ export async function buildApp() {
     }
   });
 
+  app.post("/api/admin/reset-cycle", async (request, reply) => {
+    if (!requireAdmin(request, reply)) {
+      return;
+    }
+
+    const input = request.body as { startHousemateId?: string };
+    if (!input.startHousemateId) {
+      return reply.status(400).send({ error: "startHousemateId is required." });
+    }
+
+    try {
+      const state = await store.load();
+      const today = getZonedDateTimeParts(config.appTimezone).date;
+      const result = assignmentService.resetCycle(state, input.startHousemateId, today);
+      await store.save(result.state);
+      return { ok: true, assignment: result.assignment ?? null };
+    } catch (error) {
+      return reply.status(400).send({ error: (error as Error).message });
+    }
+  });
+
   app.post("/api/jobs/sync-schedule", async (request, reply) => {
     try {
       const events = await scheduleProvider.sync();

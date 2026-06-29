@@ -166,3 +166,70 @@ test("worker admin login and housemate creation persist through D1", async () =>
   assert.equal(body.housemates.length, 1);
   assert.equal(body.housemates[0].name, "Sibi");
 });
+
+test("worker reset-cycle wipes assignments and restarts rotation with the chosen housemate", async () => {
+  const env = createEnv();
+
+  const login = await worker.fetch(
+    new Request("https://example.workers.dev/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "admin", password: "changeme" })
+    }),
+    env,
+    noopContext
+  );
+  const cookie = login.headers.get("set-cookie");
+
+  async function addHousemate(name, roomNumber) {
+    const response = await worker.fetch(
+      new Request("https://example.workers.dev/api/housemates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ name, roomNumber })
+      }),
+      env,
+      noopContext
+    );
+    assert.equal(response.status, 201);
+    return response.json();
+  }
+
+  const ann = await addHousemate("Ann", "1");
+  const ben = await addHousemate("Ben", "2");
+
+  const reset = await worker.fetch(
+    new Request("https://example.workers.dev/api/admin/reset-cycle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ startHousemateId: ben.id })
+    }),
+    env,
+    noopContext
+  );
+  assert.equal(reset.status, 200);
+  const resetBody = await reset.json();
+  assert.equal(resetBody.ok, true);
+
+  const stateResponse = await worker.fetch(
+    new Request("https://example.workers.dev/api/state", { headers: { cookie } }),
+    env,
+    noopContext
+  );
+  const stateBody = await stateResponse.json();
+  // No active collection week in this fixture, so no assignment is created,
+  // but the rotation must point so that the chosen housemate is picked next.
+  assert.deepEqual(stateBody.assignments, []);
+  assert.equal(stateBody.rotation.lastAssignedHousemateId, ann.id);
+
+  const missing = await worker.fetch(
+    new Request("https://example.workers.dev/api/admin/reset-cycle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ startHousemateId: "does-not-exist" })
+    }),
+    env,
+    noopContext
+  );
+  assert.equal(missing.status, 400);
+});

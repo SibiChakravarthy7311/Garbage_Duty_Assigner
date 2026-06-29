@@ -131,6 +131,15 @@ export function renderAdminPage(): string {
           <div class="section-head"><div><h2>Housemates</h2></div></div>
           <div id="housemates" class="people"></div>
         </section>
+
+        <section id="resetCycleCard" class="card span-12">
+          <div class="section-head"><div><h2>Reset Cycle</h2><p>Permanently wipe the current cycle and all assignment history, then start a brand new cycle with the housemate you choose. This cannot be undone.</p></div><span class="badge" style="background:var(--alert-soft); color:var(--alert);">Danger</span></div>
+          <div class="action-box" style="border-color:rgba(143,58,46,.2);">
+            <label class="field"><span>Start the new cycle with</span><select id="resetCycleHousemate"></select></label>
+            <button id="resetCycleButton" class="danger" style="margin-top:12px;">Wipe Cycle &amp; Start New</button>
+          </div>
+          <p id="resetCycleStatus" class="status"></p>
+        </section>
       </section>
     </main>
 
@@ -298,6 +307,7 @@ export function renderAdminPage(): string {
           : '<button id="syncSchedule">Sync Halifax</button>';
         document.getElementById("currentWeekActionsCard").hidden = !auth.isAdmin;
         document.getElementById("housematesCard").hidden = !auth.isAdmin;
+        document.getElementById("resetCycleCard").hidden = !auth.isAdmin;
       }
 
       function renderSummary() {
@@ -364,6 +374,46 @@ export function renderAdminPage(): string {
         document.querySelectorAll(".move-down").forEach(function (button) { button.onclick = function () { moveHousemate(button.getAttribute("data-id"), 1); }; });
       }
 
+      function renderResetCycle() {
+        const select = document.getElementById("resetCycleHousemate");
+        if (!auth.isAdmin || !select) {
+          return;
+        }
+        const previousSelection = select.value;
+        const activeHousemates = state.housemates.filter(function (housemate) { return housemate.isActive; });
+        if (activeHousemates.length === 0) {
+          select.innerHTML = '<option value="">No active housemates</option>';
+          return;
+        }
+        select.innerHTML = activeHousemates.map(function (housemate) {
+          return '<option value="' + escapeHtml(housemate.id) + '">' + escapeHtml(housemate.name + " (Room " + housemate.roomNumber + ")") + '</option>';
+        }).join("");
+        if (activeHousemates.some(function (housemate) { return housemate.id === previousSelection; })) {
+          select.value = previousSelection;
+        }
+      }
+
+      async function resetCycle() {
+        const select = document.getElementById("resetCycleHousemate");
+        const startHousemateId = select ? select.value : "";
+        if (!startHousemateId) {
+          setStatus("resetCycleStatus", "Choose a housemate to start the new cycle.", "error");
+          return;
+        }
+        const name = housemateName(startHousemateId);
+        if (!window.confirm("This permanently deletes ALL assignments and assignment history, then starts a new cycle with " + name + ". Continue?")) {
+          return;
+        }
+        setStatus("resetCycleStatus", "Resetting cycle...");
+        try {
+          await fetchJson("/api/admin/reset-cycle", { method: "POST", body: JSON.stringify({ startHousemateId: startHousemateId }) });
+          setStatus("resetCycleStatus", "Cycle reset. The new cycle starts with " + name + ".", "ok");
+          await refreshDashboard();
+        } catch (error) {
+          setStatus("resetCycleStatus", error.message, "error");
+        }
+      }
+
       function renderState() {
         renderAuthPanel();
         applyPermissions();
@@ -371,6 +421,7 @@ export function renderAdminPage(): string {
         renderEvents();
         renderAssignments();
         renderHousemates();
+        renderResetCycle();
         bindActionButtons();
       }
 
@@ -444,6 +495,8 @@ export function renderAdminPage(): string {
         if (markCompleteButton) markCompleteButton.onclick = function () { return postAction("/api/assignments/current/complete", "actionStatus", true); };
         const carryOverButton = document.getElementById("carryOver");
         if (carryOverButton) carryOverButton.onclick = function () { return postAction("/api/assignments/current/carry-over", "actionStatus", true); };
+        const resetCycleButton = document.getElementById("resetCycleButton");
+        if (resetCycleButton) resetCycleButton.onclick = function () { return resetCycle(); };
       }
 
       refreshDashboard().catch(function (error) { setStatus("opsStatus", error.message, "error"); });
