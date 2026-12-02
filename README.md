@@ -10,7 +10,7 @@ Weekly household garbage-duty rotation for a shared house.
   - **Garbage**: garbage, recyclables and paper all go together
   - **Organics**
 - The house does not follow a curbside pickup schedule, so the app does not use HfxRecycles/ReCollect data.
-- The rotation (5 people, in this order) is: Gowri → Kabilesh → Venkatraman → Sibi → Hariesh. Gowri's anchor week is Sun Nov 22 – Sat Nov 28, 2026.
+- The rotation (5 people, in this order) is: Gowri → Kabilesh → Venkatraman → Sibi → Hariesh. Gowri's anchor week is Sun Nov 29 – Sat Dec 5, 2026.
 
 ## What it does
 

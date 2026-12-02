@@ -22,7 +22,7 @@ const HOUSEMATES: Housemate[] = [
 ];
 
 /** Rotation anchor: HOUSEMATES[0] is on duty for the week starting on this Sunday. */
-const ROTATION_ANCHOR_SUNDAY = "2026-11-22";
+const ROTATION_ANCHOR_SUNDAY = "2026-11-29";
 
 function weeksBetween(fromSunday: string, toSunday: string): number {
   const millisPerWeek = 7 * 24 * 60 * 60 * 1000;

@@ -329,16 +329,16 @@ INSERT INTO app_state (id, value, updated_at) VALUES ('primary', '{
   ],
   "assignments": [
     {
-      "id": "assignment_80b9fb5a-c5e7-41d2-b28c-83c75d4cfe9b",
+      "id": "assignment_c0b47aca-6dd6-4c73-bd96-66dd7a972a63",
       "collectionEventId": "week_2026_11_29",
-      "assigneeId": "housemate_5",
+      "assigneeId": "housemate_7",
       "weekStart": "2026-11-29",
       "weekEnd": "2026-12-05",
       "status": "assigned",
-      "createdAt": "2026-12-02T01:53:43.385Z"
+      "createdAt": "2026-12-02T01:55:17.291Z"
     }
   ],
   "rotation": {
-    "lastAssignedHousemateId": "housemate_7"
+    "lastAssignedHousemateId": "housemate_2"
   }
-}', '2026-12-02T01:53:45.108Z') ON CONFLICT(id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+}', '2026-12-02T01:55:18.113Z') ON CONFLICT(id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
