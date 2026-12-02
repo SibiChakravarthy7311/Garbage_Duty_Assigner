@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createDefaultState } from "./defaultState.js";
-import type { AppState, Assignment } from "../domain/types.js";
+import type { AppState, Assignment, ScheduleSource } from "../domain/types.js";
 import { normalizeCollectionEvents } from "../services/collectionEventUtils.js";
 import { getZonedDateTimeParts } from "../lib/zonedDateTime.js";
 
@@ -23,7 +23,7 @@ export class FileStore {
     private readonly stateFile: string,
     private readonly address: string,
     private readonly timezone: string,
-    private readonly scheduleSource: "file" | "halifax"
+    private readonly scheduleSource: ScheduleSource
   ) {}
 
   async load(): Promise<AppState> {

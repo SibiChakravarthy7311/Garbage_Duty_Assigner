@@ -1,6 +1,6 @@
-import type { AppState } from "../domain/types.js";
+import type { AppState, ScheduleSource } from "../domain/types.js";
 
-export function createDefaultState(address: string, timezone: string, scheduleSource: "file" | "halifax"): AppState {
+export function createDefaultState(address: string, timezone: string, scheduleSource: ScheduleSource): AppState {
   return {
     config: {
       address,

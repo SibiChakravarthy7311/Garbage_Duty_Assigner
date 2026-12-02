@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { ScheduleSource } from "./domain/types.js";
 
 function loadEnvFile(): void {
   const envFile = path.resolve(process.cwd(), ".env");
@@ -36,7 +37,7 @@ export interface RuntimeConfig {
   appTimezone: string;
   houseAddress: string;
   appBaseUrl: string;
-  scheduleSource: "file" | "halifax";
+  scheduleSource: ScheduleSource;
   adminUsername: string;
   adminPassword: string;
   telegramBotToken?: string;
@@ -45,9 +46,17 @@ export interface RuntimeConfig {
   halifaxPlaceId?: string;
 }
 
+export function parseScheduleSource(value: string | undefined): ScheduleSource {
+  if (value === "halifax" || value === "file") {
+    return value;
+  }
+
+  return "weekly";
+}
+
 export function loadConfig(): RuntimeConfig {
   loadEnvFile();
-  const scheduleSource = process.env.SCHEDULE_SOURCE === "halifax" ? "halifax" : "file";
+  const scheduleSource = parseScheduleSource(process.env.SCHEDULE_SOURCE);
   const port = Number(process.env.PORT ?? process.env.APP_PORT ?? "3000");
   const appBaseUrl = process.env.APP_BASE_URL ?? process.env.RENDER_EXTERNAL_URL ?? `http://localhost:${port}`;
 

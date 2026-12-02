@@ -2,6 +2,13 @@ export type WasteStream = "garbage" | "recycling" | "organics";
 
 export type CollectionStatus = "scheduled" | "delayed" | "cancelled";
 
+/**
+ * - weekly: fixed Sunday-to-Saturday duty weeks (daily take-out, no pickup schedule)
+ * - halifax: Halifax/ReCollect curbside pickup schedule (dormant)
+ * - file: local sample pickup schedule for development and tests
+ */
+export type ScheduleSource = "weekly" | "halifax" | "file";
+
 export interface Housemate {
   id: string;
   name: string;
@@ -54,7 +61,7 @@ export interface RotationState {
 export interface AppConfigState {
   address: string;
   timezone: string;
-  scheduleSource: "file" | "halifax";
+  scheduleSource: ScheduleSource;
 }
 
 export interface AppState {

@@ -1,6 +1,6 @@
 import { D1Store, type D1DatabaseLike } from "./data/d1Store.js";
 import { sampleSchedule } from "./data/sampleSchedule.js";
-import type { AppState, CollectionEvent } from "./domain/types.js";
+import type { AppState, CollectionEvent, ScheduleSource } from "./domain/types.js";
 import { getZonedDateTimeParts } from "./lib/zonedDateTime.js";
 import {
   adminCredentialsMatch,
@@ -16,6 +16,7 @@ import type { NotificationService } from "./services/notificationService.js";
 import { RecollectScheduleProvider } from "./services/recollectScheduleProvider.js";
 import { RotationService } from "./services/rotationService.js";
 import type { ScheduleProvider } from "./services/scheduleProvider.js";
+import { WeeklyScheduleProvider } from "./services/weeklyScheduleProvider.js";
 import { TelegramNotificationService } from "./services/telegramNotificationService.js";
 import { renderAdminPage } from "./ui/adminPage.js";
 
@@ -34,7 +35,7 @@ interface WorkerEnv {
   APP_TIMEZONE?: string;
   HOUSE_ADDRESS?: string;
   APP_BASE_URL?: string;
-  SCHEDULE_SOURCE?: "file" | "halifax";
+  SCHEDULE_SOURCE?: string;
   ADMIN_USERNAME?: string;
   ADMIN_PASSWORD?: string;
   TELEGRAM_BOT_TOKEN?: string;
@@ -47,12 +48,20 @@ interface WorkerConfig {
   appTimezone: string;
   houseAddress: string;
   appBaseUrl?: string;
-  scheduleSource: "file" | "halifax";
+  scheduleSource: ScheduleSource;
   adminUsername: string;
   adminPassword: string;
   telegramBotToken?: string;
   telegramChatId?: string;
   halifaxPlaceId?: string;
+}
+
+function parseWorkerScheduleSource(value: string | undefined): ScheduleSource {
+  if (value === "halifax" || value === "file") {
+    return value;
+  }
+
+  return "weekly";
 }
 
 function loadWorkerConfig(env: WorkerEnv): WorkerConfig {
@@ -73,7 +82,7 @@ function loadWorkerConfig(env: WorkerEnv): WorkerConfig {
     appTimezone: env.APP_TIMEZONE ?? "America/Halifax",
     houseAddress: env.HOUSE_ADDRESS,
     appBaseUrl: env.APP_BASE_URL,
-    scheduleSource: env.SCHEDULE_SOURCE === "halifax" ? "halifax" : "file",
+    scheduleSource: parseWorkerScheduleSource(env.SCHEDULE_SOURCE),
     adminUsername: env.ADMIN_USERNAME,
     adminPassword: env.ADMIN_PASSWORD,
     telegramBotToken: env.TELEGRAM_BOT_TOKEN,
@@ -90,6 +99,20 @@ class StaticScheduleProvider implements ScheduleProvider {
   }
 }
 
+function createWorkerScheduleProvider(config: WorkerConfig): ScheduleProvider {
+  switch (config.scheduleSource) {
+    case "weekly":
+      return new WeeklyScheduleProvider(config.appTimezone);
+    case "halifax":
+      if (!config.halifaxPlaceId) {
+        throw new Error("HALIFAX_PLACE_ID is required when SCHEDULE_SOURCE=halifax on Cloudflare.");
+      }
+      return new RecollectScheduleProvider(config.halifaxPlaceId);
+    case "file":
+      return new StaticScheduleProvider(sampleSchedule);
+  }
+}
+
 function createServices(config: WorkerConfig): {
   store: D1Store;
   assignmentService: AssignmentService;
@@ -100,16 +123,7 @@ function createServices(config: WorkerConfig): {
   const store = new D1Store(config.db, config.houseAddress, config.appTimezone, config.scheduleSource);
   const assignmentService = new AssignmentService(new RotationService());
   const housemateService = new HousemateService();
-  const scheduleProvider =
-    config.scheduleSource === "halifax"
-      ? (() => {
-          if (!config.halifaxPlaceId) {
-            throw new Error("HALIFAX_PLACE_ID is required when SCHEDULE_SOURCE=halifax on Cloudflare.");
-          }
-
-          return new RecollectScheduleProvider(config.halifaxPlaceId);
-        })()
-      : new StaticScheduleProvider(sampleSchedule);
+  const scheduleProvider = createWorkerScheduleProvider(config);
   const notificationService =
     config.telegramBotToken && config.telegramChatId
       ? new TelegramNotificationService(config.telegramBotToken, config.telegramChatId)
@@ -231,11 +245,11 @@ async function runCompletionCheck(
     return { sent: false, reason: "No assignment is awaiting admin approval." };
   }
 
-  if (!assignmentService.isCompletionCheckDue(assignment, config.appTimezone)) {
+  const context = assignmentService.getAssignmentContext(state, assignment);
+  if (!assignmentService.isCompletionCheckDue(assignment, config.appTimezone, new Date(), context.collectionEvent)) {
     return { sent: false, reason: "Completion check is not due yet." };
   }
 
-  const context = assignmentService.getAssignmentContext(state, assignment);
   await notificationService.sendCompletionCheck({
     assignment,
     assignee: context.assignee,
@@ -369,7 +383,9 @@ async function handleRequest(request: Request, env: WorkerEnv): Promise<Response
           isAdmin,
           username: config.adminUsername
         },
-        nextAssignmentPreview: assignmentService.previewNextAssignment(state, today) ?? null
+        scheduleSource: config.scheduleSource,
+        nextAssignmentPreview: assignmentService.previewNextAssignment(state, today) ?? null,
+        upcomingRotation: assignmentService.forecastRotation(state, today)
       });
     }
 

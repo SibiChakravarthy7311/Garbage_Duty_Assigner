@@ -1,79 +1,60 @@
 import { loadConfig } from "../config.js";
 import { FileStore } from "../data/fileStore.js";
 import { createDefaultState } from "../data/defaultState.js";
-import { createId } from "../lib/id.js";
+import type { Housemate, Room } from "../domain/types.js";
+import { getZonedDateTimeParts } from "../lib/zonedDateTime.js";
+import { AssignmentService } from "../services/assignmentService.js";
+import { startOfSundayWeek } from "../services/collectionEventUtils.js";
+import { RotationService } from "../services/rotationService.js";
+import { createScheduleProvider } from "../services/scheduleProviderFactory.js";
+
+/**
+ * Household at 5229 Tobin Street, listed in rotation order. Duty weeks run
+ * Sunday to Saturday; the person on duty clears the garbage and organics bins
+ * every day (whenever a bin is more than half full).
+ */
+const HOUSEMATES: Housemate[] = [
+  { id: "housemate_7", name: "Gowri", roomNumber: "1", whatsappNumber: "+17828825663", isActive: true },
+  { id: "housemate_5", name: "Kabilesh", roomNumber: "2", whatsappNumber: "+17828828843", isActive: true },
+  { id: "housemate_1", name: "Venkatraman", roomNumber: "3", whatsappNumber: "+17828825419", isActive: true },
+  { id: "housemate_3", name: "Sibi", roomNumber: "4", whatsappNumber: "+17828826094", isActive: true },
+  { id: "housemate_2", name: "Hariesh", roomNumber: "5", whatsappNumber: "+17828826857", isActive: true }
+];
+
+/** Rotation anchor: HOUSEMATES[0] is on duty for the week starting on this Sunday. */
+const ROTATION_ANCHOR_SUNDAY = "2026-11-22";
+
+function weeksBetween(fromSunday: string, toSunday: string): number {
+  const millisPerWeek = 7 * 24 * 60 * 60 * 1000;
+  return Math.round((Date.parse(`${toSunday}T00:00:00Z`) - Date.parse(`${fromSunday}T00:00:00Z`)) / millisPerWeek);
+}
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const store = new FileStore(config.stateFile, config.houseAddress, config.appTimezone, config.scheduleSource);
+  const assignmentService = new AssignmentService(new RotationService());
 
-  const state = createDefaultState(config.houseAddress, config.appTimezone, config.scheduleSource);
+  let state = createDefaultState(config.houseAddress, config.appTimezone, config.scheduleSource);
+  state.housemates = HOUSEMATES.map((housemate) => ({ ...housemate }));
+  state.rooms = HOUSEMATES.map<Room>((housemate) => ({
+    id: `room_${housemate.roomNumber}`,
+    label: `Room ${housemate.roomNumber}`,
+    isActive: true,
+    occupantId: housemate.id
+  }));
 
-  state.housemates = [
-    {
-      id: createId("housemate"),
-      name: "Mandeep",
-      roomNumber: "1",
-      isActive: true
-    },
-    {
-      id: createId("housemate"),
-      name: "Sibi",
-      roomNumber: "3",
-      whatsappNumber: "+17828826094",
-      isActive: true
-    },
-    {
-      id: createId("housemate"),
-      name: "Hariesh",
-      roomNumber: "2",
-      whatsappNumber: "+17828826857",
-      isActive: true
-    },
-    {
-      id: createId("housemate"),
-      name: "Venkatraman",
-      roomNumber: "4",
-      whatsappNumber: "+17828825419",
-      isActive: true
-    },
-    {
-      id: createId("housemate"),
-      name: "Kabilesh",
-      roomNumber: "5",
-      whatsappNumber: "+17828828843",
-      isActive: true
-    },
-    {
-      id: createId("housemate"),
-      name: "Ishita",
-      roomNumber: "6",
-      whatsappNumber: "+12268835757",
-      isActive: true
-    },
-    {
-      id: createId("housemate"),
-      name: "Gowri",
-      roomNumber: "7",
-      whatsappNumber: "+17828825663",
-      isActive: true
-    }
-  ];
+  state = assignmentService.syncCollectionEvents(state, await createScheduleProvider(config).sync());
 
-  state.rooms = [
-    { id: createId("room"), label: "Room 1", isActive: true, occupantId: state.housemates[0]?.id },
-    { id: createId("room"), label: "Room 2", isActive: true, occupantId: state.housemates[2]?.id },
-    { id: createId("room"), label: "Room 3", isActive: true, occupantId: state.housemates[1]?.id },
-    { id: createId("room"), label: "Room 4", isActive: true, occupantId: state.housemates[3]?.id },
-    { id: createId("room"), label: "Room 5", isActive: true, occupantId: state.housemates[4]?.id },
-    { id: createId("room"), label: "Room 6", isActive: true, occupantId: state.housemates[5]?.id },
-    { id: createId("room"), label: "Room 7", isActive: true, occupantId: state.housemates[6]?.id }
-  ];
+  const today = getZonedDateTimeParts(config.appTimezone).date;
+  const offset = weeksBetween(ROTATION_ANCHOR_SUNDAY, startOfSundayWeek(today));
+  const onDuty = HOUSEMATES[((offset % HOUSEMATES.length) + HOUSEMATES.length) % HOUSEMATES.length]!;
 
-  state.rotation.lastAssignedHousemateId = state.housemates[3]?.id;
+  state = assignmentService.resetCycle(state, onDuty.id, today).state;
 
   await store.save(state);
   console.log(`Seeded state file at ${config.stateFile}`);
+  console.log(`Address: ${state.config.address}`);
+  console.log(`On duty this week (${startOfSundayWeek(today)}): ${onDuty.name}`);
 }
 
 main().catch((error) => {

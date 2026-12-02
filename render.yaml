@@ -15,7 +15,7 @@ services:
       - key: APP_TIMEZONE
         value: America/Halifax
       - key: SCHEDULE_SOURCE
-        value: halifax
+        value: weekly
       - key: STATE_FILE
         value: ./data/state.json
       - key: HALIFAX_IMPORT_FILE

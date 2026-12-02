@@ -2,7 +2,7 @@ import { createId } from "../lib/id.js";
 import { nowIso, todayIsoDate } from "../lib/time.js";
 import { getZonedDateTimeParts } from "../lib/zonedDateTime.js";
 import type { AppState, Assignment, CollectionEvent, Housemate, Room } from "../domain/types.js";
-import { normalizeCollectionEvents } from "./collectionEventUtils.js";
+import { isFixedWeekEvent, normalizeCollectionEvents, shiftIsoDate } from "./collectionEventUtils.js";
 import { RotationService } from "./rotationService.js";
 
 export interface NextAssignmentPreview {
@@ -11,6 +11,22 @@ export interface NextAssignmentPreview {
   weekStart: string;
   weekEnd: string;
 }
+
+export interface RotationForecastEntry {
+  assigneeId: string;
+  collectionEventId: string;
+  weekStart: string;
+  weekEnd: string;
+  isCurrentWeek: boolean;
+  isAssigned: boolean;
+}
+
+/** Hour (local time) on a fixed duty week's Saturday when the wrap-up check is sent and approval opens. */
+export const WEEKLY_WRAP_UP_HOUR = 18;
+/** Hour (local time) on a pickup-schedule collection day when approval opens. */
+const PICKUP_APPROVAL_HOUR = 8;
+/** Hour (local time) on a pickup-schedule collection day when the completion check is sent. */
+const PICKUP_COMPLETION_CHECK_HOUR = 11;
 
 export interface UpdateAssignmentInput {
   assigneeId?: string;
@@ -27,10 +43,13 @@ export interface UpdateAssignmentInput {
   carryOverToNextWeek?: boolean;
 }
 
-function shiftIsoDate(date: string, deltaDays: number): string {
-  const shifted = new Date(`${date}T00:00:00Z`);
-  shifted.setUTCDate(shifted.getUTCDate() + deltaDays);
-  return shifted.toISOString().slice(0, 10);
+function hasReachedLocalTime(targetDate: string, targetHour: number, timeZone: string, now: Date): boolean {
+  const zonedNow = getZonedDateTimeParts(timeZone, now);
+  if (zonedNow.date !== targetDate) {
+    return zonedNow.date > targetDate;
+  }
+
+  return zonedNow.hour >= targetHour;
 }
 
 function isIsoDate(value: string | undefined): value is string {
@@ -52,24 +71,18 @@ function normalizeOptionalTimestamp(value: string | null | undefined, fallback: 
 export class AssignmentService {
   constructor(private readonly rotationService: RotationService) {}
 
-  private approvalWindowReached(approvalDate: string, timeZone: string, now = new Date()): boolean {
-    const zonedNow = getZonedDateTimeParts(timeZone, now);
-    if (zonedNow.date > approvalDate) {
-      return true;
-    }
-
-    if (zonedNow.date < approvalDate) {
-      return false;
-    }
-
-    return zonedNow.hour > 8 || (zonedNow.hour === 8 && zonedNow.minute >= 0);
-  }
-
   private assertApprovalWindowReached(state: AppState, assignment: Assignment, timeZone: string, now = new Date()): void {
     const collectionEvent = state.collectionEvents.find((event) => event.id === assignment.collectionEventId);
-    const approvalDate = collectionEvent?.date ?? assignment.weekEnd;
 
-    if (!this.approvalWindowReached(approvalDate, timeZone, now)) {
+    if (isFixedWeekEvent(collectionEvent)) {
+      if (!hasReachedLocalTime(assignment.weekEnd, WEEKLY_WRAP_UP_HOUR, timeZone, now)) {
+        throw new Error(`Approval is available only after 6:00 p.m. on ${assignment.weekEnd}, the last day of the duty week.`);
+      }
+      return;
+    }
+
+    const approvalDate = collectionEvent?.date ?? assignment.weekEnd;
+    if (!hasReachedLocalTime(approvalDate, PICKUP_APPROVAL_HOUR, timeZone, now)) {
       throw new Error(`Approval is available only after 8:00 a.m. on ${approvalDate}.`);
     }
   }
@@ -156,6 +169,50 @@ export class AssignmentService {
       weekStart: nextEvent.weekStart,
       weekEnd: nextEvent.weekEnd
     };
+  }
+
+  /**
+   * Predicts who covers the current week and the following weeks, assuming
+   * every upcoming week is approved as completed. Weeks that already have an
+   * assignment use the real assignee.
+   */
+  forecastRotation(state: AppState, today = todayIsoDate(), weeks = 5): RotationForecastEntry[] {
+    const eligibleHousemates = state.housemates.filter((housemate) => this.isHousemateEligible(housemate, state.rooms));
+    if (eligibleHousemates.length === 0) {
+      return [];
+    }
+
+    const upcomingEvents = state.collectionEvents
+      .filter((event) => event.status !== "cancelled" && event.weekEnd >= today)
+      .sort((left, right) => left.weekStart.localeCompare(right.weekStart))
+      .slice(0, weeks);
+
+    const forecast: RotationForecastEntry[] = [];
+    let previousAssigneeId = state.rotation.lastAssignedHousemateId;
+
+    for (const event of upcomingEvents) {
+      const existing = state.assignments.find(
+        (assignment) => assignment.collectionEventId === event.id || assignment.weekStart === event.weekStart
+      );
+      const assigneeId =
+        existing?.assigneeId ?? this.rotationService.getNextAssignee(eligibleHousemates, previousAssigneeId).assignee.id;
+
+      forecast.push({
+        assigneeId,
+        collectionEventId: event.id,
+        weekStart: event.weekStart,
+        weekEnd: event.weekEnd,
+        isCurrentWeek: event.weekStart <= today && event.weekEnd >= today,
+        isAssigned: Boolean(existing)
+      });
+
+      // A missed week does not advance the rotation: the same person repeats.
+      if (existing?.completionStatus !== "not_completed") {
+        previousAssigneeId = assigneeId;
+      }
+    }
+
+    return forecast;
   }
 
   assignCurrentWeek(state: AppState, today = todayIsoDate()): { state: AppState; assignment?: Assignment; blockedByPendingApproval?: boolean } {
@@ -371,6 +428,11 @@ export class AssignmentService {
       return false;
     }
 
+    // Fixed duty weeks have no curbside pickup, so there is no day-before reminder.
+    if (isFixedWeekEvent(collectionEvent)) {
+      return false;
+    }
+
     const reminderDate = shiftIsoDate(collectionEvent.date, -1);
     const zonedNow = getZonedDateTimeParts(timeZone, now);
     if (zonedNow.date !== reminderDate) {
@@ -380,21 +442,13 @@ export class AssignmentService {
     return zonedNow.hour > 18 || (zonedNow.hour === 18 && zonedNow.minute >= 0);
   }
 
-  isCompletionCheckDue(assignment: Assignment, timeZone: string, now = new Date()): boolean {
+  isCompletionCheckDue(assignment: Assignment, timeZone: string, now = new Date(), collectionEvent?: CollectionEvent): boolean {
     if (assignment.completionCheckSentAt || assignment.completionStatus === "completed") {
       return false;
     }
 
-    const zonedNow = getZonedDateTimeParts(timeZone, now);
-    if (zonedNow.date < assignment.weekEnd) {
-      return false;
-    }
-
-    if (zonedNow.date > assignment.weekEnd) {
-      return true;
-    }
-
-    return zonedNow.hour > 11 || (zonedNow.hour === 11 && zonedNow.minute >= 0);
+    const checkHour = isFixedWeekEvent(collectionEvent) ? WEEKLY_WRAP_UP_HOUR : PICKUP_COMPLETION_CHECK_HOUR;
+    return hasReachedLocalTime(assignment.weekEnd, checkHour, timeZone, now);
   }
 
   markCompletionCheckSent(state: AppState, assignmentId: string, sentAt = nowIso()): AppState {

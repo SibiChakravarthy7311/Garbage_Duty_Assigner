@@ -1,28 +1,37 @@
 # Garbage Duty Assigner
 
-Weekly household waste-duty assignment service for a Halifax address.
+Weekly household garbage-duty rotation for a shared house.
+
+## How duty works
+
+- Duty weeks run **Sunday to Saturday**.
+- One person is on duty for the whole week. Every day they check both bins and take out any bin that is more than half full.
+- There are two bins:
+  - **Garbage**: garbage, recyclables and paper all go together
+  - **Organics**
+- The house does not follow a curbside pickup schedule, so the app does not use HfxRecycles/ReCollect data.
+- The rotation (5 people, in this order) is: Gowri → Kabilesh → Venkatraman → Sibi → Hariesh. Gowri's anchor week is Sun Nov 22 – Sat Nov 28, 2026.
 
 ## What it does
 
-- stores roommates and room activity state
-- stores collection events for the house address
-- assigns one active roommate to the full duty week
-- sends a weekly-duty reminder at the start of the week
-- optionally sends a backup reminder before collection day
+- stores housemates, rooms and the rotation order
+- generates fixed Sunday-to-Saturday duty weeks (`SCHEDULE_SOURCE=weekly`, the default)
+- assigns one active housemate to each week, round-robin, skipping inactive housemates
+- sends a Telegram **duty-start message on Sunday at 12:00 PM**
+- sends a Telegram **wrap-up check on Saturday at 6:00 PM** asking the admin to approve the week
+- admin approval:
+  - **completed**: the rotation moves to the next person
+  - **missed**: the same person repeats next week
+  - the next week is not assigned until the previous week is approved
+- shows the current duty, next person and a 5-week rotation forecast on `/admin`
 
-## Current status
+## Schedule modes
 
-This repo is scaffolded for an MVP:
-
-- file-based persistence in `data/state.json`
-- file-backed sample schedule for local development
-- live Halifax/ReCollect schedule sync via `HALIFAX_PLACE_ID`
-- Halifax import-file fallback for official schedule data copied from Halifax/HfxRecycles
-- round-robin weekly assignment logic
-- console notifier fallback
-- Telegram bot notifier for development
-- built-in admin page at `/admin`
-- admin approval controls for completed and missed weeks
+| `SCHEDULE_SOURCE` | Use |
+| --- | --- |
+| `weekly` (default) | Fixed Sunday–Saturday daily-duty weeks. Used at the current house. |
+| `halifax` | Dormant. Halifax/ReCollect curbside pickup schedule (`HALIFAX_PLACE_ID` or `HALIFAX_IMPORT_FILE`) with pickup-day reminders, kept in case of a future move. |
+| `file` | Local sample pickup schedule for development and tests. |
 
 ## Setup
 
@@ -37,10 +46,10 @@ cmd /c npm install
 ```bash
 set APP_PORT=3000
 set APP_TIMEZONE=America/Halifax
-set HOUSE_ADDRESS=Your Halifax address
+set HOUSE_ADDRESS=Your house address
 set ADMIN_USERNAME=admin
 set ADMIN_PASSWORD=changeme
-set SCHEDULE_SOURCE=halifax
+set SCHEDULE_SOURCE=weekly
 set STATE_FILE=./data/state.json
 set TELEGRAM_BOT_TOKEN=
 set TELEGRAM_CHAT_ID=
@@ -48,9 +57,9 @@ set HALIFAX_IMPORT_FILE=
 set HALIFAX_PLACE_ID=
 ```
 
-Use `halifax` for normal operation so the app syncs from the live Halifax/ReCollect schedule. Keep `file` only for local development and test runs.
+Use `weekly` for normal operation. `HALIFAX_IMPORT_FILE` and `HALIFAX_PLACE_ID` are only needed in the dormant `halifax` mode.
 
-3. Seed sample data:
+3. Seed the household (the 5 housemates in rotation order, with the correct person on duty for the current week):
 
 ```bash
 cmd /c npm run seed
@@ -101,7 +110,7 @@ This repo now includes a Cloudflare Worker + D1 deployment path so the app can s
 
 ### Recommended mode
 
-Use `SCHEDULE_SOURCE=halifax` for hosted deployments. In the Worker runtime, `file` mode only uses the built-in sample schedule.
+`wrangler.toml` sets `SCHEDULE_SOURCE=weekly`. In the Worker runtime, `file` mode only uses the built-in sample schedule.
 
 ### Deploy steps
 
@@ -140,8 +149,9 @@ cmd /c npx wrangler@latest secret put HOUSE_ADDRESS
 cmd /c npx wrangler@latest secret put ADMIN_USERNAME
 cmd /c npx wrangler@latest secret put ADMIN_PASSWORD
 cmd /c npx wrangler@latest secret put APP_BASE_URL
-cmd /c npx wrangler@latest secret put HALIFAX_PLACE_ID
 ```
+
+`HALIFAX_PLACE_ID` is only required in the dormant `halifax` mode.
 
 9. Set optional secrets when needed:
 
@@ -162,7 +172,7 @@ cmd /c npx wrangler@latest deploy
 
 ### Default Worker schedule
 
-The Worker runs on Cloudflare cron at `14:05`, `15:05`, `16:05`, and `17:05` UTC every day. That intentionally spans Halifax DST changes while the app logic decides whether reminders are actually due.
+The Worker runs on Cloudflare cron every hour at `:05`. Each run refreshes the duty weeks, creates the current week's assignment if needed, and sends whatever is due in Halifax local time: the Sunday duty-start message from 12:00 PM, and the Saturday wrap-up check from 6:00 PM.
 
 ### Local Worker development
 
@@ -186,7 +196,7 @@ This repo includes a `render.yaml` Blueprint for deploying the app as a Render w
    - `ADMIN_PASSWORD`
    - `TELEGRAM_BOT_TOKEN` if using Telegram notifications
    - `TELEGRAM_CHAT_ID` if using Telegram notifications
-   - `HALIFAX_PLACE_ID` if using live Halifax schedule sync
+   - `HALIFAX_PLACE_ID` only if switching to the dormant `halifax` mode
 6. After deployment, verify:
    - `/health` returns OK
    - `/admin` loads
@@ -240,3 +250,29 @@ This repo includes a `render.yaml` Blueprint for deploying the app as a Render w
   - viewers can inspect the dashboard and run `Sync Halifax`
   - admins can approve completed or missed weeks, send reminders, edit housemates, and change rotation order
 - For live hosting, file-based state is a temporary MVP choice. A hosted production deployment should move app state to a database because many cloud platforms do not guarantee durable local filesystem state across deploys/restarts.
+
+## Moving the live deployment to a new house
+
+1. Update the household and the rotation anchor in `src/scripts/seed.ts`.
+2. Set `HOUSE_ADDRESS` and `SCHEDULE_SOURCE=weekly` in `.env`.
+3. Regenerate the state and the D1 seed:
+
+```bash
+cmd /c npm run seed
+cmd /c npm run export:d1-seed
+```
+
+4. Replace the live D1 state. This overwrites all housemates and assignment history:
+
+```bash
+cmd /c npx wrangler@latest d1 execute garbage-duty-assigner --remote --file=d1-seed.sql
+```
+
+5. Update the address secret and deploy:
+
+```bash
+cmd /c npx wrangler@latest secret put HOUSE_ADDRESS
+cmd /c npx wrangler@latest deploy
+```
+
+The seeded current-week assignment has no duty-start message recorded yet, so the next hourly run sends this week's message once.

@@ -1,5 +1,5 @@
 import type { WeeklyDutyNotification, WasteStream } from "../domain/types.js";
-import { sortWasteStreams } from "./collectionEventUtils.js";
+import { isFixedWeekEvent, sortWasteStreams } from "./collectionEventUtils.js";
 
 function parseIsoDate(date: string): Date {
   return new Date(`${date}T00:00:00Z`);
@@ -64,7 +64,47 @@ function buildChecklist(streams: WasteStream[]): string[] {
   return bullets;
 }
 
+const DAILY_DUTY_CHECKLIST = [
+  "check the garbage bin and the organics bin",
+  "if either bin is more than half full, take it outside and empty it",
+  "garbage, recyclables, and paper all go together in the garbage bin",
+  "organics stay separate in the organics bin",
+  "put a fresh liner in each bin after emptying it"
+];
+
+function formatDailyDutyWeekMessage(notification: WeeklyDutyNotification): string {
+  return [
+    "Garbage Duty This Week",
+    "",
+    `This week's garbage duty is ${notification.assignee.name}.`,
+    "",
+    `Duty week: ${formatDate(notification.assignment.weekStart, true)} to ${formatDate(notification.assignment.weekEnd, true)}`,
+    "",
+    "Every day this week, please:",
+    ...DAILY_DUTY_CHECKLIST.map((item) => `- ${item}`),
+    "",
+    "Thanks for keeping the house clean."
+  ].join("\n");
+}
+
+function formatDailyDutyWrapUpMessage(notification: WeeklyDutyNotification): string {
+  const name = notification.assignee.name;
+  const adminLine = notification.adminUrl ? `Review: ${notification.adminUrl}.` : undefined;
+
+  return [
+    `Week wrap-up: did ${name} keep the garbage and organics cleared every day this week`,
+    `(${formatDate(notification.assignment.weekStart, false)} to ${formatDate(notification.assignment.weekEnd, false)})?`,
+    "If yes, approve it as completed so the rotation moves to the next person.",
+    `If not, mark it missed and ${name} will repeat next week.`,
+    adminLine
+  ].filter(Boolean).join(" ");
+}
+
 export function formatWeeklyDutyMessage(notification: WeeklyDutyNotification): string {
+  if (isFixedWeekEvent(notification.collectionEvent)) {
+    return formatDailyDutyWeekMessage(notification);
+  }
+
   const streamLabel = formatStreamLabel(notification.collectionEvent.streams);
   const checklist = buildChecklist(notification.collectionEvent.streams);
 
@@ -105,6 +145,10 @@ export function formatBackupReminderMessage(notification: WeeklyDutyNotification
 }
 
 export function formatCompletionCheckMessage(notification: WeeklyDutyNotification): string {
+  if (isFixedWeekEvent(notification.collectionEvent)) {
+    return formatDailyDutyWrapUpMessage(notification);
+  }
+
   const adminLine = notification.adminUrl ? `Review: ${notification.adminUrl}.` : undefined;
   const streamLabel = formatStreamLabel(notification.collectionEvent.streams);
 

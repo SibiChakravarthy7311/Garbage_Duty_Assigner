@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 APP_TIMEZONE = "America/Halifax"
-SCHEDULE_SOURCE = "halifax"
+SCHEDULE_SOURCE = "weekly"
 
 [[d1_databases]]
 binding = "DB"

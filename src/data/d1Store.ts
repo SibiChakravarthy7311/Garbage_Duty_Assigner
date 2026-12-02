@@ -1,5 +1,5 @@
 import { createDefaultState } from "./defaultState.js";
-import type { AppState } from "../domain/types.js";
+import type { AppState, ScheduleSource } from "../domain/types.js";
 import { normalizeCollectionEvents } from "../services/collectionEventUtils.js";
 
 export interface D1PreparedStatement {
@@ -23,7 +23,7 @@ export class D1Store {
     private readonly db: D1DatabaseLike,
     private readonly address: string,
     private readonly timezone: string,
-    private readonly scheduleSource: "file" | "halifax"
+    private readonly scheduleSource: ScheduleSource
   ) {}
 
   async load(): Promise<AppState> {

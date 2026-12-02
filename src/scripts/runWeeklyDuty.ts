@@ -1,10 +1,8 @@
-import path from "node:path";
 import { loadConfig } from "../config.js";
 import { FileStore } from "../data/fileStore.js";
 import { AssignmentService } from "../services/assignmentService.js";
 import { ConsoleNotificationService } from "../services/consoleNotificationService.js";
-import { FileScheduleProvider } from "../services/fileScheduleProvider.js";
-import { HalifaxScheduleProvider } from "../services/halifaxScheduleProvider.js";
+import { createScheduleProvider } from "../services/scheduleProviderFactory.js";
 import { RotationService } from "../services/rotationService.js";
 import { TelegramNotificationService } from "../services/telegramNotificationService.js";
 import { getZonedDateTimeParts } from "../lib/zonedDateTime.js";
@@ -13,10 +11,7 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const store = new FileStore(config.stateFile, config.houseAddress, config.appTimezone, config.scheduleSource);
   const assignmentService = new AssignmentService(new RotationService());
-  const provider =
-    config.scheduleSource === "halifax"
-      ? new HalifaxScheduleProvider(config.houseAddress, config.halifaxImportFile, config.halifaxPlaceId)
-      : new FileScheduleProvider(path.resolve(process.cwd(), "./data/sampleSchedule.json"));
+  const provider = createScheduleProvider(config);
 
   let state = await store.load();
   const today = getZonedDateTimeParts(config.appTimezone).date;

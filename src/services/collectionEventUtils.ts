@@ -2,10 +2,28 @@ import type { CollectionEvent, WasteStream } from "../domain/types.js";
 
 const STREAM_ORDER: WasteStream[] = ["garbage", "recycling", "organics"];
 
-function shiftIsoDate(date: string, deltaDays: number): string {
+/**
+ * Source tag for fixed Sunday-to-Saturday household duty weeks. Events with
+ * this source keep their own week window instead of having it derived from the
+ * previous pickup date, and are treated as "daily duty" weeks rather than
+ * curbside-pickup weeks.
+ */
+export const WEEKLY_ROTATION_SOURCE = "weekly-rotation";
+
+export function isFixedWeekEvent(event: Pick<CollectionEvent, "source"> | undefined): boolean {
+  return event?.source === WEEKLY_ROTATION_SOURCE;
+}
+
+export function shiftIsoDate(date: string, deltaDays: number): string {
   const shifted = new Date(`${date}T00:00:00Z`);
   shifted.setUTCDate(shifted.getUTCDate() + deltaDays);
   return shifted.toISOString().slice(0, 10);
+}
+
+/** Returns the Sunday that starts the Sunday-to-Saturday week containing `date`. */
+export function startOfSundayWeek(date: string): string {
+  const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return shiftIsoDate(date, -dayOfWeek);
 }
 
 export function sortWasteStreams(streams: WasteStream[]): WasteStream[] {
@@ -51,9 +69,15 @@ export function normalizeCollectionEvents(events: CollectionEvent[]): Collection
 
   const sortedEvents = [...mergedByDate.values()].sort((left, right) => left.date.localeCompare(right.date));
 
-  return sortedEvents.map((event, index) => ({
-    ...event,
-    weekStart: index === 0 ? shiftIsoDate(event.date, -7) : sortedEvents[index - 1]!.date,
-    weekEnd: event.date
-  }));
+  return sortedEvents.map((event, index) => {
+    if (isFixedWeekEvent(event)) {
+      return event;
+    }
+
+    return {
+      ...event,
+      weekStart: index === 0 ? shiftIsoDate(event.date, -7) : sortedEvents[index - 1]!.date,
+      weekEnd: event.date
+    };
+  });
 }

@@ -31,6 +31,7 @@ export function renderAdminPage(): string {
       .form-grid { grid-template-columns:repeat(2, minmax(0,1fr)); }
       .tile, .metric, .assignment-card, .person-card, .timeline-item, .action-box, .auth-box { padding:16px; border-radius:18px; background:rgba(255,255,255,.74); border:1px solid rgba(24,34,26,.06); }
       .auth-box { margin-bottom:12px; }
+      .timeline-item.current { background:var(--accent-2-soft); }
       .label { font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
       .value-big { margin-top:8px; font-size:29px; font-weight:700; letter-spacing:-.04em; }
       .badge { padding:6px 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; }
@@ -63,7 +64,7 @@ export function renderAdminPage(): string {
     <main>
       <section class="hero">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Halifax Household Rotation</div>
+          <div class="eyebrow"><span class="dot"></span> Household Garbage Rotation</div>
           <h1>Keep the duty fair, even when life is messy.</h1>
           <div id="heroMeta" class="hero-meta"></div>
         </div>
@@ -76,7 +77,7 @@ export function renderAdminPage(): string {
             <p id="authStatus" class="status"></p>
           </div>
           <div class="tile"><div class="label">Current Week</div><div id="miniCurrentAssignee" class="value-big">-</div><div id="miniCurrentWindow" class="muted">No active assignment</div></div>
-          <div class="tile"><div class="label">Current Pickup</div><div id="miniNextCollection" class="value-big">-</div><div id="miniNextStreams" class="muted">Waiting for sync</div></div>
+          <div class="tile"><div id="miniNextCollectionLabel" class="label">This Week's Duty</div><div id="miniNextCollection" class="value-big">-</div><div id="miniNextStreams" class="muted">Waiting for sync</div></div>
           <div class="tile"><div class="label">Next Week</div><div id="miniNextWeek" class="value-big">Auto</div><div id="miniNextWeekNote" class="muted"></div></div>
         </div>
       </section>
@@ -87,14 +88,7 @@ export function renderAdminPage(): string {
             <div><h2>Operations</h2></div>
             <span id="opsBadge" class="badge viewer">Viewer</span>
           </div>
-          <div id="operationsButtons" class="button-row">
-            <button id="syncSchedule">Sync Halifax</button>
-            <button id="runDailyMaintenance" class="secondary">Run Daily Maintenance</button>
-            <button id="runWeekly">Run Weekly Duty</button>
-            <button id="sendDayBeforeReminder" class="secondary">Send Day-Before Reminder</button>
-            <button id="resendWeekly" class="secondary">Resend Weekly</button>
-            <button id="sendCompletionCheck" class="warn">Send 11AM Check</button>
-          </div>
+          <div id="operationsButtons" class="button-row"></div>
           <p id="opsStatus" class="status"></p>
         </section>
 
@@ -111,14 +105,15 @@ export function renderAdminPage(): string {
         <section id="currentWeekActionsCard" class="card span-7">
           <div class="section-head"><div><h2>Current Week Actions</h2></div><span class="badge">Admin</span></div>
           <div class="stack">
-            <div class="action-box"><h3>Approve as completed</h3><button id="markComplete" class="secondary" style="margin-top:12px;">Approve Week As Completed</button></div>
-            <div class="action-box"><h3>Approve as missed</h3><button id="carryOver" class="danger" style="margin-top:12px;">Approve Week As Missed</button></div>
+            <div class="action-box"><h3>Approve as completed</h3><p class="muted">The rotation moves on to the next person.</p><button id="markComplete" class="secondary" style="margin-top:12px;">Approve Week As Completed</button></div>
+            <div class="action-box"><h3>Approve as missed</h3><p class="muted">The same person repeats the duty next week.</p><button id="carryOver" class="danger" style="margin-top:12px;">Approve Week As Missed</button></div>
+            <p id="approvalWindowNote" class="muted"></p>
           </div>
           <p id="actionStatus" class="status"></p>
         </section>
 
         <section class="card span-5">
-          <div class="section-head"><div><h2>Upcoming Schedule</h2></div></div>
+          <div class="section-head"><div><h2 id="eventsTitle">Upcoming Rotation</h2><p id="eventsNote"></p></div></div>
           <div id="events" class="timeline"></div>
         </section>
 
@@ -147,7 +142,21 @@ export function renderAdminPage(): string {
       let state = null;
       let auth = { isAdmin: false, username: "admin" };
       let nextAssignmentPreview = null;
+      let upcomingRotation = [];
+      let scheduleSource = "weekly";
       let dashboardToday = null;
+
+      function isWeeklyMode() {
+        return scheduleSource === "weekly";
+      }
+
+      function formatShortDate(isoDate) {
+        return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).format(new Date(isoDate + "T00:00:00Z"));
+      }
+
+      function formatWindow(weekStart, weekEnd) {
+        return formatShortDate(weekStart) + " \u2013 " + formatShortDate(weekEnd);
+      }
 
       async function fetchJson(url, options) {
         const requestOptions = { ...(options || {}) };
@@ -198,6 +207,7 @@ export function renderAdminPage(): string {
       }
 
       function assignmentPickupLabel(assignment) {
+        if (isWeeklyMode()) return "Garbage & Organics";
         const event = assignment ? eventById(assignment.collectionEventId) : null;
         return event ? formatStreamLabel(event.streams) : "Unknown";
       }
@@ -250,7 +260,7 @@ export function renderAdminPage(): string {
       }
 
       function formatActionMessage(url, result) {
-        if (url.includes("/api/jobs/sync-schedule")) return result.synced ? "Halifax schedule synced successfully." : "Schedule sync completed.";
+        if (url.includes("/api/jobs/sync-schedule")) return result.synced ? (isWeeklyMode() ? "Duty weeks refreshed." : "Halifax schedule synced successfully.") : "Schedule sync completed.";
         if (url.includes("/api/jobs/run-daily-maintenance")) return "Daily maintenance completed.";
         if (url.includes("/api/jobs/run-weekly-duty")) return result.created ? "Weekly duty flow completed." : (result.reason || "No assignment was created.");
         if (url.includes("/api/jobs/send-day-before-reminder")) return result.sent ? "Day-before reminder sent." : (result.reason || "Day-before reminder not sent.");
@@ -302,9 +312,15 @@ export function renderAdminPage(): string {
       function applyPermissions() {
         document.getElementById("opsBadge").textContent = auth.isAdmin ? "Admin" : "Viewer";
         document.getElementById("opsBadge").className = auth.isAdmin ? "badge" : "badge viewer";
+        const syncButton = '<button id="syncSchedule">' + (isWeeklyMode() ? "Refresh Weeks" : "Sync Halifax") + '</button>';
         document.getElementById("operationsButtons").innerHTML = auth.isAdmin
-          ? '<button id="syncSchedule">Sync Halifax</button><button id="runDailyMaintenance" class="secondary">Run Daily Maintenance</button><button id="runWeekly">Run Weekly Duty</button><button id="sendDayBeforeReminder" class="secondary">Send Day-Before Reminder</button><button id="resendWeekly" class="secondary">Resend Weekly</button><button id="sendCompletionCheck" class="warn">Send 11AM Check</button>'
-          : '<button id="syncSchedule">Sync Halifax</button>';
+          ? syncButton
+            + '<button id="runDailyMaintenance" class="secondary">Run Maintenance</button>'
+            + '<button id="runWeekly">Run Weekly Duty</button>'
+            + (isWeeklyMode() ? "" : '<button id="sendDayBeforeReminder" class="secondary">Send Day-Before Reminder</button>')
+            + '<button id="resendWeekly" class="secondary">Resend Weekly Message</button>'
+            + '<button id="sendCompletionCheck" class="warn">' + (isWeeklyMode() ? "Send Saturday Wrap-Up" : "Send 11AM Check") + '</button>'
+          : syncButton;
         document.getElementById("currentWeekActionsCard").hidden = !auth.isAdmin;
         document.getElementById("housematesCard").hidden = !auth.isAdmin;
         document.getElementById("resetCycleCard").hidden = !auth.isAdmin;
@@ -313,20 +329,28 @@ export function renderAdminPage(): string {
       function renderSummary() {
         const currentAssignment = getCurrentAssignment();
         const awaitingApproval = getAssignmentAwaitingApproval();
-        const heroMeta = ['<div class="tile"><strong>Schedule:</strong> ' + escapeHtml(state.config.scheduleSource) + '</div>'];
+        const heroMeta = isWeeklyMode()
+          ? ['<div class="tile"><strong>Duty week:</strong> Sunday to Saturday</div>', '<div class="tile"><strong>Bins:</strong> Garbage (incl. recyclables &amp; paper) and Organics</div>']
+          : ['<div class="tile"><strong>Schedule:</strong> ' + escapeHtml(scheduleSource) + '</div>'];
+        document.getElementById("approvalWindowNote").textContent = isWeeklyMode() ? "Approval opens Saturday at 6:00 p.m., the last day of the duty week." : "Approval opens at 8:00 a.m. on collection day.";
         const showApprovalState = auth.isAdmin;
         document.getElementById("heroMeta").innerHTML = heroMeta.join("");
         document.getElementById("miniCurrentAssignee").textContent = currentAssignment ? housemateName(currentAssignment.assigneeId) : "None";
-        document.getElementById("miniCurrentWindow").textContent = currentAssignment ? currentAssignment.weekStart + " to " + currentAssignment.weekEnd : "No active assignment";
+        const forecastNext = upcomingRotation.find(function (entry) { return !entry.isCurrentWeek; }) || null;
+        const nextUp = nextAssignmentPreview || forecastNext;
+        document.getElementById("miniCurrentWindow").textContent = currentAssignment ? formatWindow(currentAssignment.weekStart, currentAssignment.weekEnd) : "No active assignment";
+        document.getElementById("miniNextCollectionLabel").textContent = isWeeklyMode() ? "This Week's Duty" : "Current Pickup";
         document.getElementById("miniNextCollection").textContent = currentAssignment ? assignmentPickupLabel(currentAssignment) : "-";
-        document.getElementById("miniNextStreams").textContent = currentAssignment ? (currentAssignment.weekStart + " to " + currentAssignment.weekEnd) : "No active assignment";
-        document.getElementById("miniNextWeek").textContent = nextAssignmentPreview ? housemateName(nextAssignmentPreview.assigneeId) : (showApprovalState && awaitingApproval ? "Pending" : "Auto");
-        document.getElementById("miniNextWeekNote").textContent = nextAssignmentPreview ? (nextAssignmentPreview.weekStart + " to " + nextAssignmentPreview.weekEnd) : "";
+        document.getElementById("miniNextStreams").textContent = isWeeklyMode()
+          ? "Every day: empty any bin that is more than half full"
+          : (currentAssignment ? (currentAssignment.weekStart + " to " + currentAssignment.weekEnd) : "No active assignment");
+        document.getElementById("miniNextWeek").textContent = nextUp ? housemateName(nextUp.assigneeId) : (showApprovalState && awaitingApproval ? "Pending" : "Auto");
+        document.getElementById("miniNextWeekNote").textContent = nextUp ? (formatWindow(nextUp.weekStart, nextUp.weekEnd) + (nextAssignmentPreview ? "" : " \u00b7 if this week is completed")) : "";
         document.getElementById("summary").innerHTML = [
           ["Current Week", currentAssignment ? housemateName(currentAssignment.assigneeId) : "None"],
-          ["Window", currentAssignment ? (currentAssignment.weekStart + " to " + currentAssignment.weekEnd) : "No active assignment"],
-          ["Pickup", currentAssignment ? assignmentPickupLabel(currentAssignment) : "Unknown"],
-          ["Next Assignment", nextAssignmentPreview ? housemateName(nextAssignmentPreview.assigneeId) : (showApprovalState && awaitingApproval ? "Waiting for approval" : "Not ready yet")]
+          ["Window", currentAssignment ? formatWindow(currentAssignment.weekStart, currentAssignment.weekEnd) : "No active assignment"],
+          [isWeeklyMode() ? "Bins" : "Pickup", currentAssignment ? assignmentPickupLabel(currentAssignment) : "Unknown"],
+          ["Next Assignment", nextUp ? housemateName(nextUp.assigneeId) : (showApprovalState && awaitingApproval ? "Waiting for approval" : "Not ready yet")]
         ].map(function (item) { return '<div class="tile"><div class="label">' + item[0] + '</div><div class="detail"><div class="value">' + escapeHtml(item[1]) + '</div></div></div>'; }).join("");
         document.getElementById("metrics").innerHTML = [
           ["Assignments", state.assignments.length],
@@ -337,6 +361,20 @@ export function renderAdminPage(): string {
       }
 
       function renderEvents() {
+        if (isWeeklyMode()) {
+          document.getElementById("eventsTitle").textContent = "Upcoming Rotation";
+          document.getElementById("eventsNote").textContent = "Future weeks assume each week is approved as completed. A missed week repeats the same person.";
+          document.getElementById("events").innerHTML = upcomingRotation.length === 0
+            ? '<p class="muted">No rotation yet. Add active housemates to get started.</p>'
+            : upcomingRotation.map(function (entry) {
+              const tag = entry.isCurrentWeek ? "This week" : (entry.isAssigned ? "Assigned" : "Forecast");
+              return '<article class="timeline-item' + (entry.isCurrentWeek ? " current" : "") + '"><div class="row-between"><div><div><strong>' + escapeHtml(housemateName(entry.assigneeId)) + '</strong></div><div class="muted">' + escapeHtml(formatWindow(entry.weekStart, entry.weekEnd)) + '</div></div><span class="badge">' + escapeHtml(tag) + '</span></div></article>';
+            }).join("");
+          return;
+        }
+
+        document.getElementById("eventsTitle").textContent = "Upcoming Schedule";
+        document.getElementById("eventsNote").textContent = "";
         document.getElementById("events").innerHTML = getUpcomingEvents().map(function (event) {
           return '<article class="timeline-item"><div><div><strong>' + escapeHtml(formatStreamLabel(event.streams)) + '</strong></div><div class="muted">' + escapeHtml(event.weekStart + " to " + event.weekEnd) + '</div></div><div><div class="label">Collection</div><div class="value">' + escapeHtml(event.date) + '</div><div class="streams">' + event.streams.map(function (stream) { return '<span class="stream">' + escapeHtml(titleCaseStream(stream)) + '</span>'; }).join("") + '</div></div></article>';
         }).join("");
@@ -346,11 +384,11 @@ export function renderAdminPage(): string {
         const cards = [];
         if (nextAssignmentPreview) {
           const previewEvent = eventById(nextAssignmentPreview.collectionEventId);
-          cards.push('<article class="assignment-card preview"><div class="row-between"><div><div><strong>' + escapeHtml(nextAssignmentPreview.weekStart + " to " + nextAssignmentPreview.weekEnd) + '</strong></div><div class="muted">' + escapeHtml(previewEvent ? formatStreamLabel(previewEvent.streams) : "Unknown") + '</div></div><span class="badge">rotation</span></div><div class="detail-grid"><div class="detail"><div class="label">Assignee</div><div class="value">' + escapeHtml(housemateName(nextAssignmentPreview.assigneeId)) + '</div></div><div class="detail"><div class="label">Collection</div><div class="value">' + escapeHtml(previewEvent ? previewEvent.date : nextAssignmentPreview.weekEnd) + '</div></div><div class="detail"><div class="label">Status</div><div class="value">Queued</div></div></div></article>');
+          cards.push('<article class="assignment-card preview"><div class="row-between"><div><div><strong>' + escapeHtml(formatWindow(nextAssignmentPreview.weekStart, nextAssignmentPreview.weekEnd)) + '</strong></div><div class="muted">' + escapeHtml(isWeeklyMode() ? "Garbage & Organics" : (previewEvent ? formatStreamLabel(previewEvent.streams) : "Unknown")) + '</div></div><span class="badge">rotation</span></div><div class="detail-grid"><div class="detail"><div class="label">Assignee</div><div class="value">' + escapeHtml(housemateName(nextAssignmentPreview.assigneeId)) + '</div></div><div class="detail"><div class="label">' + (isWeeklyMode() ? "Wrap-up" : "Collection") + '</div><div class="value">' + escapeHtml(previewEvent ? previewEvent.date : nextAssignmentPreview.weekEnd) + '</div></div><div class="detail"><div class="label">Status</div><div class="value">Queued</div></div></div></article>');
         }
         state.assignments.slice().reverse().forEach(function (assignment) {
           const performer = assignment.actualPerformerId ? housemateName(assignment.actualPerformerId) : "Not recorded yet";
-          cards.push('<article class="assignment-card"><div class="row-between"><div><div><strong>' + escapeHtml(assignment.weekStart + " to " + assignment.weekEnd) + '</strong></div><div class="muted">' + escapeHtml(assignmentPickupLabel(assignment)) + '</div></div><span class="badge">' + escapeHtml(assignment.status) + '</span></div><div class="detail-grid"><div class="detail"><div class="label">Assignee</div><div class="value">' + escapeHtml(housemateName(assignment.assigneeId)) + '</div></div><div class="detail"><div class="label">Actual performer</div><div class="value">' + escapeHtml(performer) + '</div></div><div class="detail"><div class="label">Completion</div><div class="value">' + escapeHtml(assignment.completionStatus || "pending") + '</div></div></div></article>');
+          cards.push('<article class="assignment-card"><div class="row-between"><div><div><strong>' + escapeHtml(formatWindow(assignment.weekStart, assignment.weekEnd)) + '</strong></div><div class="muted">' + escapeHtml(assignmentPickupLabel(assignment)) + '</div></div><span class="badge">' + escapeHtml(assignment.status) + '</span></div><div class="detail-grid"><div class="detail"><div class="label">Assignee</div><div class="value">' + escapeHtml(housemateName(assignment.assigneeId)) + '</div></div><div class="detail"><div class="label">Actual performer</div><div class="value">' + escapeHtml(performer) + '</div></div><div class="detail"><div class="label">Completion</div><div class="value">' + escapeHtml(assignment.completionStatus || "pending") + '</div></div></div></article>');
         });
         document.getElementById("assignments").innerHTML = cards.join("");
       }
@@ -431,6 +469,8 @@ export function renderAdminPage(): string {
         state = dashboard.state;
         auth = dashboard.auth;
         nextAssignmentPreview = dashboard.nextAssignmentPreview;
+        upcomingRotation = dashboard.upcomingRotation || [];
+        scheduleSource = dashboard.scheduleSource || (state && state.config && state.config.scheduleSource) || "weekly";
         renderState();
       }
 

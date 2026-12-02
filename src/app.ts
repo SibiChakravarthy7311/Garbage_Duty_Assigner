@@ -1,11 +1,9 @@
-import path from "node:path";
 import Fastify from "fastify";
 import { loadConfig } from "./config.js";
 import { FileStore } from "./data/fileStore.js";
 import { AssignmentService } from "./services/assignmentService.js";
 import { ConsoleNotificationService } from "./services/consoleNotificationService.js";
-import { FileScheduleProvider } from "./services/fileScheduleProvider.js";
-import { HalifaxScheduleProvider } from "./services/halifaxScheduleProvider.js";
+import { createScheduleProvider } from "./services/scheduleProviderFactory.js";
 import { HousemateService } from "./services/housemateService.js";
 import { runDailyMaintenance } from "./services/maintenanceService.js";
 import { RotationService } from "./services/rotationService.js";
@@ -27,10 +25,7 @@ export async function buildApp() {
   const assignmentService = new AssignmentService(rotationService);
   const housemateService = new HousemateService();
 
-  const scheduleProvider: ScheduleProvider =
-    config.scheduleSource === "halifax"
-      ? new HalifaxScheduleProvider(config.houseAddress, config.halifaxImportFile, config.halifaxPlaceId)
-      : new FileScheduleProvider(path.resolve(process.cwd(), "./data/sampleSchedule.json"));
+  const scheduleProvider: ScheduleProvider = createScheduleProvider(config);
 
   const notificationService: NotificationService =
     config.telegramBotToken && config.telegramChatId
@@ -102,7 +97,9 @@ export async function buildApp() {
         isAdmin,
         username: config.adminUsername
       },
-      nextAssignmentPreview: assignmentService.previewNextAssignment(state, today) ?? null
+      scheduleSource: config.scheduleSource,
+      nextAssignmentPreview: assignmentService.previewNextAssignment(state, today) ?? null,
+      upcomingRotation: assignmentService.forecastRotation(state, today)
     };
   });
 
@@ -479,11 +476,11 @@ export async function buildApp() {
         return { sent: false, reason: "No assignment is awaiting admin approval." };
       }
 
-      if (!assignmentService.isCompletionCheckDue(assignment, config.appTimezone)) {
+      const context = assignmentService.getAssignmentContext(state, assignment);
+      if (!assignmentService.isCompletionCheckDue(assignment, config.appTimezone, new Date(), context.collectionEvent)) {
         return { sent: false, reason: "Completion check is not due yet." };
       }
 
-      const context = assignmentService.getAssignmentContext(state, assignment);
       await notificationService.sendCompletionCheck({
         assignment,
         assignee: context.assignee,

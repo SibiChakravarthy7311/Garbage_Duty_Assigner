@@ -77,8 +77,8 @@ export async function runDailyMaintenance(options: MaintenanceRunOptions): Promi
     }
 
     const latestAssignment = assignmentService.getAssignmentById(state, refreshedAssignment.id) ?? refreshedAssignment;
-    if (assignmentService.isCompletionCheckDue(latestAssignment, timeZone)) {
-      const latestContext = assignmentService.getAssignmentContext(state, latestAssignment);
+    const latestContext = assignmentService.getAssignmentContext(state, latestAssignment);
+    if (assignmentService.isCompletionCheckDue(latestAssignment, timeZone, new Date(), latestContext.collectionEvent)) {
       await notificationService.sendCompletionCheck({
         assignment: latestAssignment,
         assignee: latestContext.assignee,
