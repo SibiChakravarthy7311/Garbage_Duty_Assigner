@@ -2,20 +2,29 @@
 
 This is the checklist for moving the live app (the Cloudflare Worker and its D1 database) from the old house to the Tobin Street weekly rotation.
 
-All the code changes are on the `move-to-tobin-street` branch. Nothing has been pushed or deployed yet.
+**Live URL:** https://garbage-duty-assigner.rockzccp.workers.dev (admin page: `/admin`)
 
 ## Progress
 
+The app went live on Dec 3, 2026.
+
 - [x] **Step 1, sign in:** done on Dec 3, 2026.
 - [x] **Step 2, backup:** `backup-before-move.sql` was taken on **2026-12-03 at 10:54 AM Halifax time** and holds the old 7-person household. Use this time for a rollback.
-- [ ] Step 3: update the house address secret.
-- [ ] Step 4: load the new household into D1.
-- [ ] Step 5: deploy the new code.
-- [ ] Step 6: check that it is live.
+- [x] **Step 3:** the house address secret is updated.
+- [x] **Step 4:** the new household is loaded into D1.
+- [x] **Step 5:** the code is merged to `main`, pushed and deployed.
+- [x] **Step 6, checks:**
+  - `/health` returns `{"ok":true}`.
+  - The live dashboard is in weekly mode and shows the five housemates.
+  - Gowri is on duty Nov 29 – Dec 5.
+  - The upcoming rotation is Kabilesh, Venkatraman, Sibi, Hariesh. This was the original order.
+- [ ] **Change the rotation order in `/admin`** to Gowri → Venkatraman → Sibi → Hariesh → Kabilesh. See "Changing the rotation order" below.
+- [ ] Confirm that Gowri's "Garbage Duty This Week" message arrived in Telegram.
+- [ ] **Saturday Dec 5, after 6 PM:** approve Gowri's week in `/admin` so that Venkatraman's week starts on Sunday.
 
 ## What you get after go-live
 
-- **Rotation order:** Gowri → Kabilesh → Venkatraman → Sibi → Hariesh, then back to Gowri.
+- **Rotation order:** Gowri → Venkatraman → Sibi → Hariesh → Kabilesh, then back to Gowri.
 - **Duty week:** Sunday to Saturday. The person on duty checks the garbage and organics bins every day and empties any bin that is more than half full.
 - **Bins:**
   - Garbage, recyclables and paper all go in the garbage bin.
@@ -28,10 +37,10 @@ All the code changes are on the `move-to-tobin-street` branch. Nothing has been 
 | Week                                   | On duty     |
 | -------------------------------------- | ----------- |
 | Sun Nov 29 – Sat Dec 5, 2026 (current) | Gowri       |
-| Dec 6 – Dec 12                         | Kabilesh    |
-| Dec 13 – Dec 19                        | Venkatraman |
-| Dec 20 – Dec 26                        | Sibi        |
-| Dec 27 – Jan 2, 2027                   | Hariesh     |
+| Dec 6 – Dec 12                         | Venkatraman |
+| Dec 13 – Dec 19                        | Sibi        |
+| Dec 20 – Dec 26                        | Hariesh     |
+| Dec 27 – Jan 2, 2027                   | Kabilesh    |
 
 ## Before you start
 
@@ -137,11 +146,11 @@ cmd /c npx wrangler@latest deploy
 
 ### 6. Check that it is live
 
-1. Open `https://<your-worker-url>/health`. It should respond OK.
-2. Open `https://<your-worker-url>/admin` and check:
+1. Open `https://garbage-duty-assigner.rockzccp.workers.dev/health`. It should respond OK.
+2. Open `https://garbage-duty-assigner.rockzccp.workers.dev/admin` and check:
    - The header reads **Household Garbage Rotation**.
    - **This Week's Duty** shows **Gowri** with the dates Sun, Nov 29 – Sat, Dec 5.
-   - **Upcoming Rotation** lists Gowri, Kabilesh, Venkatraman, Sibi and Hariesh in that order.
+   - **Upcoming Rotation** lists Gowri, Venkatraman, Sibi, Hariesh and Kabilesh in that order.
 3. Within about an hour, the hourly job (it runs at 5 minutes past each hour) sends **one** "Garbage Duty This Week" message for Gowri to the Telegram group. If you don't want to wait, sign in to `/admin` and click **Run Maintenance**.
 
 ## Every week after go-live
@@ -153,6 +162,18 @@ cmd /c npx wrangler@latest deploy
 3. **Sunday, around noon.** The next person's duty message goes out automatically.
 
 > **Important:** the next week is only assigned after you approve the current one. If no approval is given, there is no Sunday message. If you approve late, the next week is assigned on the following hourly run.
+
+## Changing the rotation order
+
+The rotation follows the order of the housemate list in `/admin`. Changing the order there takes effect straight away and doesn't touch the current week.
+
+To get Gowri → Venkatraman → Sibi → Hariesh → Kabilesh:
+
+1. Open https://garbage-duty-assigner.rockzccp.workers.dev/admin and sign in.
+2. In the housemates list, click **Move Down** on **Kabilesh** three times, until Kabilesh is last.
+3. Check that **Upcoming Rotation** shows Gowri (this week), then Venkatraman, Sibi, Hariesh and Kabilesh.
+
+> **Do not re-run `d1-seed.sql` against the live database to change the order.** It would replace the live data, wipe the record that Gowri's message was already sent, and send that message again.
 
 ## Common admin tasks
 

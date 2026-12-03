@@ -13,13 +13,6 @@ INSERT INTO app_state (id, value, updated_at) VALUES ('primary', '{
       "isActive": true
     },
     {
-      "id": "housemate_5",
-      "name": "Kabilesh",
-      "roomNumber": "2",
-      "whatsappNumber": "+17828828843",
-      "isActive": true
-    },
-    {
       "id": "housemate_1",
       "name": "Venkatraman",
       "roomNumber": "3",
@@ -39,6 +32,13 @@ INSERT INTO app_state (id, value, updated_at) VALUES ('primary', '{
       "roomNumber": "5",
       "whatsappNumber": "+17828826857",
       "isActive": true
+    },
+    {
+      "id": "housemate_5",
+      "name": "Kabilesh",
+      "roomNumber": "2",
+      "whatsappNumber": "+17828828843",
+      "isActive": true
     }
   ],
   "rooms": [
@@ -47,12 +47,6 @@ INSERT INTO app_state (id, value, updated_at) VALUES ('primary', '{
       "label": "Room 1",
       "isActive": true,
       "occupantId": "housemate_7"
-    },
-    {
-      "id": "room_2",
-      "label": "Room 2",
-      "isActive": true,
-      "occupantId": "housemate_5"
     },
     {
       "id": "room_3",
@@ -71,6 +65,12 @@ INSERT INTO app_state (id, value, updated_at) VALUES ('primary', '{
       "label": "Room 5",
       "isActive": true,
       "occupantId": "housemate_2"
+    },
+    {
+      "id": "room_2",
+      "label": "Room 2",
+      "isActive": true,
+      "occupantId": "housemate_5"
     }
   ],
   "collectionEvents": [
@@ -329,16 +329,16 @@ INSERT INTO app_state (id, value, updated_at) VALUES ('primary', '{
   ],
   "assignments": [
     {
-      "id": "assignment_c0b47aca-6dd6-4c73-bd96-66dd7a972a63",
+      "id": "assignment_b770babc-1d16-44ba-b7d7-f53d754e8661",
       "collectionEventId": "week_2026_11_29",
       "assigneeId": "housemate_7",
       "weekStart": "2026-11-29",
       "weekEnd": "2026-12-05",
       "status": "assigned",
-      "createdAt": "2026-12-02T01:55:17.291Z"
+      "createdAt": "2026-12-03T15:26:58.625Z"
     }
   ],
   "rotation": {
-    "lastAssignedHousemateId": "housemate_2"
+    "lastAssignedHousemateId": "housemate_5"
   }
-}', '2026-12-02T01:55:18.113Z') ON CONFLICT(id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+}', '2026-12-03T15:26:59.930Z') ON CONFLICT(id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;

@@ -16,10 +16,10 @@ const SATURDAY_6PM = new Date("2026-11-28T22:00:00Z");
 
 const HOUSEMATES = [
   { id: "housemate_7", name: "Gowri", roomNumber: "1", isActive: true },
-  { id: "housemate_5", name: "Kabilesh", roomNumber: "2", isActive: true },
   { id: "housemate_1", name: "Venkatraman", roomNumber: "3", isActive: true },
   { id: "housemate_3", name: "Sibi", roomNumber: "4", isActive: true },
-  { id: "housemate_2", name: "Hariesh", roomNumber: "5", isActive: true }
+  { id: "housemate_2", name: "Hariesh", roomNumber: "5", isActive: true },
+  { id: "housemate_5", name: "Kabilesh", roomNumber: "2", isActive: true }
 ];
 
 async function createWeeklyState(now = THURSDAY_NOON) {
@@ -58,7 +58,7 @@ test("weekly provider generates fixed Sunday-to-Saturday weeks that survive norm
   }
 });
 
-test("rotation runs Gowri, Kabilesh, Venkatraman, Sibi, Hariesh and missed weeks repeat the same person", async () => {
+test("rotation runs Gowri, Venkatraman, Sibi, Hariesh, Kabilesh and missed weeks repeat the same person", async () => {
   const service = new AssignmentService(new RotationService());
   let state = await createWeeklyState();
 
@@ -66,28 +66,28 @@ test("rotation runs Gowri, Kabilesh, Venkatraman, Sibi, Hariesh and missed weeks
   assert.equal(service.getActiveAssignment(state, "2026-11-26").assigneeId, "housemate_7");
   assert.deepEqual(names(state, service.forecastRotation(state, "2026-11-26")), [
     "Gowri",
-    "Kabilesh",
     "Venkatraman",
     "Sibi",
-    "Hariesh"
+    "Hariesh",
+    "Kabilesh"
   ]);
 
   // Approval only opens Saturday at 6 PM.
   assert.throws(() => service.confirmCurrentWeekCompleted(state, TZ, "2026-11-28", SATURDAY_5_59PM), /6:00 p\.m\./);
   state = service.confirmCurrentWeekCompleted(state, TZ, "2026-11-28", SATURDAY_6PM);
 
-  const kabileshWeek = service.assignCurrentWeek(state, "2026-11-29");
-  assert.equal(kabileshWeek.assignment.assigneeId, "housemate_5");
-  assert.equal(kabileshWeek.assignment.weekStart, "2026-11-29");
-  assert.equal(kabileshWeek.assignment.weekEnd, "2026-12-05");
-  state = kabileshWeek.state;
+  const venkatramanWeek = service.assignCurrentWeek(state, "2026-11-29");
+  assert.equal(venkatramanWeek.assignment.assigneeId, "housemate_1");
+  assert.equal(venkatramanWeek.assignment.weekStart, "2026-11-29");
+  assert.equal(venkatramanWeek.assignment.weekEnd, "2026-12-05");
+  state = venkatramanWeek.state;
 
-  // Kabilesh misses the week: he repeats the following week.
+  // Venkatraman misses the week: he repeats the following week.
   state = service.carryCurrentWeekToNext(state, TZ, "2026-12-05", new Date("2026-12-05T22:00:00Z"));
-  assert.deepEqual(names(state, service.forecastRotation(state, "2026-12-05", 3)), ["Kabilesh", "Kabilesh", "Venkatraman"]);
+  assert.deepEqual(names(state, service.forecastRotation(state, "2026-12-05", 3)), ["Venkatraman", "Venkatraman", "Sibi"]);
 
   const repeatWeek = service.assignCurrentWeek(state, "2026-12-06");
-  assert.equal(repeatWeek.assignment.assigneeId, "housemate_5");
+  assert.equal(repeatWeek.assignment.assigneeId, "housemate_1");
   assert.equal(repeatWeek.assignment.weekStart, "2026-12-06");
 });
 
