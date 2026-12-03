@@ -18,8 +18,8 @@ The app went live on Dec 3, 2026.
   - The live dashboard is in weekly mode and shows the five housemates.
   - Gowri is on duty Nov 29 – Dec 5.
   - The upcoming rotation is Kabilesh, Venkatraman, Sibi, Hariesh. This was the original order.
-- [ ] **Change the rotation order in `/admin`** to Gowri → Venkatraman → Sibi → Hariesh → Kabilesh. See "Changing the rotation order" below.
-- [ ] Confirm that Gowri's "Garbage Duty This Week" message arrived in Telegram.
+- [x] **Rotation order changed on the live app (Dec 3):** Gowri → Venkatraman → Sibi → Hariesh → Kabilesh.
+- [x] Gowri's "Garbage Duty This Week" message was sent on Dec 3 at 11:05 AM Halifax time.
 - [ ] **Saturday Dec 5, after 6 PM:** approve Gowri's week in `/admin` so that Venkatraman's week starts on Sunday.
 
 ## What you get after go-live
