@@ -6,13 +6,6 @@
   },
   "housemates": [
     {
-      "id": "housemate_7",
-      "name": "Gowri",
-      "roomNumber": "1",
-      "whatsappNumber": "+17828825663",
-      "isActive": true
-    },
-    {
       "id": "housemate_1",
       "name": "Venkatraman",
       "roomNumber": "3",
@@ -39,15 +32,16 @@
       "roomNumber": "2",
       "whatsappNumber": "+17828828843",
       "isActive": true
+    },
+    {
+      "id": "housemate_7",
+      "name": "Gowri",
+      "roomNumber": "1",
+      "whatsappNumber": "+17828825663",
+      "isActive": true
     }
   ],
   "rooms": [
-    {
-      "id": "room_1",
-      "label": "Room 1",
-      "isActive": true,
-      "occupantId": "housemate_7"
-    },
     {
       "id": "room_3",
       "label": "Room 3",
@@ -71,6 +65,12 @@
       "label": "Room 2",
       "isActive": true,
       "occupantId": "housemate_5"
+    },
+    {
+      "id": "room_1",
+      "label": "Room 1",
+      "isActive": true,
+      "occupantId": "housemate_7"
     }
   ],
   "collectionEvents": [
@@ -329,16 +329,16 @@
   ],
   "assignments": [
     {
-      "id": "assignment_b770babc-1d16-44ba-b7d7-f53d754e8661",
+      "id": "assignment_deda2b3d-a0f6-4ccb-aa9b-3661716d19d8",
       "collectionEventId": "week_2026_11_29",
-      "assigneeId": "housemate_7",
+      "assigneeId": "housemate_1",
       "weekStart": "2026-11-29",
       "weekEnd": "2026-12-05",
       "status": "assigned",
-      "createdAt": "2026-12-03T15:26:58.625Z"
+      "createdAt": "2026-12-03T16:34:09.224Z"
     }
   ],
   "rotation": {
-    "lastAssignedHousemateId": "housemate_5"
+    "lastAssignedHousemateId": "housemate_7"
   }
 }

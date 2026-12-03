@@ -14,11 +14,11 @@ import { createScheduleProvider } from "../services/scheduleProviderFactory.js";
  * every day (whenever a bin is more than half full).
  */
 const HOUSEMATES: Housemate[] = [
-  { id: "housemate_7", name: "Gowri", roomNumber: "1", whatsappNumber: "+17828825663", isActive: true },
   { id: "housemate_1", name: "Venkatraman", roomNumber: "3", whatsappNumber: "+17828825419", isActive: true },
   { id: "housemate_3", name: "Sibi", roomNumber: "4", whatsappNumber: "+17828826094", isActive: true },
   { id: "housemate_2", name: "Hariesh", roomNumber: "5", whatsappNumber: "+17828826857", isActive: true },
-  { id: "housemate_5", name: "Kabilesh", roomNumber: "2", whatsappNumber: "+17828828843", isActive: true }
+  { id: "housemate_5", name: "Kabilesh", roomNumber: "2", whatsappNumber: "+17828828843", isActive: true },
+  { id: "housemate_7", name: "Gowri", roomNumber: "1", whatsappNumber: "+17828825663", isActive: true }
 ];
 
 /** Rotation anchor: HOUSEMATES[0] is on duty for the week starting on this Sunday. */

@@ -15,11 +15,11 @@ const SATURDAY_5_59PM = new Date("2026-11-28T21:59:00Z");
 const SATURDAY_6PM = new Date("2026-11-28T22:00:00Z");
 
 const HOUSEMATES = [
-  { id: "housemate_7", name: "Gowri", roomNumber: "1", isActive: true },
   { id: "housemate_1", name: "Venkatraman", roomNumber: "3", isActive: true },
   { id: "housemate_3", name: "Sibi", roomNumber: "4", isActive: true },
   { id: "housemate_2", name: "Hariesh", roomNumber: "5", isActive: true },
-  { id: "housemate_5", name: "Kabilesh", roomNumber: "2", isActive: true }
+  { id: "housemate_5", name: "Kabilesh", roomNumber: "2", isActive: true },
+  { id: "housemate_7", name: "Gowri", roomNumber: "1", isActive: true }
 ];
 
 async function createWeeklyState(now = THURSDAY_NOON) {
@@ -58,43 +58,43 @@ test("weekly provider generates fixed Sunday-to-Saturday weeks that survive norm
   }
 });
 
-test("rotation runs Gowri, Venkatraman, Sibi, Hariesh, Kabilesh and missed weeks repeat the same person", async () => {
+test("rotation runs Venkatraman, Sibi, Hariesh, Kabilesh, Gowri and missed weeks repeat the same person", async () => {
   const service = new AssignmentService(new RotationService());
   let state = await createWeeklyState();
 
-  state = service.resetCycle(state, "housemate_7", "2026-11-26").state;
-  assert.equal(service.getActiveAssignment(state, "2026-11-26").assigneeId, "housemate_7");
+  state = service.resetCycle(state, "housemate_1", "2026-11-26").state;
+  assert.equal(service.getActiveAssignment(state, "2026-11-26").assigneeId, "housemate_1");
   assert.deepEqual(names(state, service.forecastRotation(state, "2026-11-26")), [
-    "Gowri",
     "Venkatraman",
     "Sibi",
     "Hariesh",
-    "Kabilesh"
+    "Kabilesh",
+    "Gowri"
   ]);
 
   // Approval only opens Saturday at 6 PM.
   assert.throws(() => service.confirmCurrentWeekCompleted(state, TZ, "2026-11-28", SATURDAY_5_59PM), /6:00 p\.m\./);
   state = service.confirmCurrentWeekCompleted(state, TZ, "2026-11-28", SATURDAY_6PM);
 
-  const venkatramanWeek = service.assignCurrentWeek(state, "2026-11-29");
-  assert.equal(venkatramanWeek.assignment.assigneeId, "housemate_1");
-  assert.equal(venkatramanWeek.assignment.weekStart, "2026-11-29");
-  assert.equal(venkatramanWeek.assignment.weekEnd, "2026-12-05");
-  state = venkatramanWeek.state;
+  const sibiWeek = service.assignCurrentWeek(state, "2026-11-29");
+  assert.equal(sibiWeek.assignment.assigneeId, "housemate_3");
+  assert.equal(sibiWeek.assignment.weekStart, "2026-11-29");
+  assert.equal(sibiWeek.assignment.weekEnd, "2026-12-05");
+  state = sibiWeek.state;
 
-  // Venkatraman misses the week: he repeats the following week.
+  // Sibi misses the week: he repeats the following week.
   state = service.carryCurrentWeekToNext(state, TZ, "2026-12-05", new Date("2026-12-05T22:00:00Z"));
-  assert.deepEqual(names(state, service.forecastRotation(state, "2026-12-05", 3)), ["Venkatraman", "Venkatraman", "Sibi"]);
+  assert.deepEqual(names(state, service.forecastRotation(state, "2026-12-05", 3)), ["Sibi", "Sibi", "Hariesh"]);
 
   const repeatWeek = service.assignCurrentWeek(state, "2026-12-06");
-  assert.equal(repeatWeek.assignment.assigneeId, "housemate_1");
+  assert.equal(repeatWeek.assignment.assigneeId, "housemate_3");
   assert.equal(repeatWeek.assignment.weekStart, "2026-12-06");
 });
 
 test("weekly mode sends the Sunday start message and Saturday 6 PM wrap-up, never a day-before reminder", async () => {
   const service = new AssignmentService(new RotationService());
   let state = await createWeeklyState();
-  state = service.resetCycle(state, "housemate_7", "2026-11-26").state;
+  state = service.resetCycle(state, "housemate_1", "2026-11-26").state;
   const assignment = service.getActiveAssignment(state, "2026-11-26");
   const { collectionEvent } = service.getAssignmentContext(state, assignment);
 
@@ -112,7 +112,7 @@ test("weekly mode sends the Sunday start message and Saturday 6 PM wrap-up, neve
 test("weekly duty messages describe daily garbage and organics duty instead of pickup", async () => {
   const service = new AssignmentService(new RotationService());
   let state = await createWeeklyState();
-  state = service.resetCycle(state, "housemate_7", "2026-11-26").state;
+  state = service.resetCycle(state, "housemate_1", "2026-11-26").state;
   const assignment = service.getActiveAssignment(state, "2026-11-26");
   const context = service.getAssignmentContext(state, assignment);
   const notification = { assignment, ...context, address: state.config.address, adminUrl: "https://example.test/admin" };
@@ -122,7 +122,7 @@ test("weekly duty messages describe daily garbage and organics duty instead of p
     [
       "Garbage Duty This Week",
       "",
-      "This week's garbage duty is Gowri.",
+      "This week's garbage duty is Venkatraman.",
       "",
       "Duty week: Sunday, November 22, 2026 to Saturday, November 28, 2026",
       "",
@@ -138,9 +138,9 @@ test("weekly duty messages describe daily garbage and organics duty instead of p
   );
 
   const wrapUp = formatCompletionCheckMessage(notification);
-  assert.match(wrapUp, /^Week wrap-up: did Gowri keep the garbage and organics cleared every day this week/);
+  assert.match(wrapUp, /^Week wrap-up: did Venkatraman keep the garbage and organics cleared every day this week/);
   assert.match(wrapUp, /November 22, 2026 to November 28, 2026/);
-  assert.match(wrapUp, /mark it missed and Gowri will repeat next week/);
+  assert.match(wrapUp, /mark it missed and Venkatraman will repeat next week/);
   assert.match(wrapUp, /Review: https:\/\/example\.test\/admin\./);
   assert.doesNotMatch(wrapUp, /pickup|curb|Collection date/i);
 });
